@@ -1,0 +1,3 @@
+# Project Colony website
+
+This repo is the public website for Project Colony, served by GitHub Pages at https://projectcolony.atlasstudio.software. The game itself lives in [Owen-Silva/project-colony](https://github.com/Owen-Silva/project-colony); this repo only holds the built landing page (`index.html`, `orbit.css`) and the assets it uses. Do not edit the built files by hand: change the page source, then run `node tools/build.mjs` from the repo root, which copies the page, rewrites asset paths, copies only the referenced assets (failing if any is missing), checks for emails, secrets, local-machine URLs and external loads, and prints the total size; then commit and push to `main`.
