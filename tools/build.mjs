@@ -47,7 +47,8 @@ for (const f of PAGE_FILES) {
 }
 
 // Any other relative src/href/poster/url() that is not an asset, an anchor or orbit.css is unexpected.
-const ATTR_RE = /\b(?:src|data-src|href|poster)\s*=\s*"([^"]*)"|url\(\s*["']?([^"')]+)["']?\s*\)/g;
+const pageRefs = new Set();
+const ATTR_RE =/\b(?:src|data-src|href|poster)\s*=\s*"([^"]*)"|url\(\s*["']?([^"')]+)["']?\s*\)/g;
 for (const f of PAGE_FILES) {
   for (const m of src[f].matchAll(ATTR_RE)) {
     const v = (m[1] ?? m[2] ?? '').trim();
@@ -55,6 +56,13 @@ for (const f of PAGE_FILES) {
     if (/^https?:\/\//i.test(v)) continue; // checked separately below
     if (v === 'orbit.css') continue;
     if (/^(?:\.\.\/)+assets\//.test(v)) continue;
+    // Bare file next to the page (e.g. favicon-32.png): copied from the page folder.
+    if (/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(v) && !v.startsWith('_')) {
+      const p = path.join(PAGE_DIR, v);
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) pageRefs.add(v);
+      else fail(`${f}: missing page file "${v}" (${p})`);
+      continue;
+    }
     fail(`${f}: unexpected relative reference "${v}" (add handling to build.mjs)`);
   }
 }
@@ -68,6 +76,11 @@ die();
 
 // 3. Clean previous output (only what this script owns).
 for (const f of PAGE_FILES) fs.rmSync(path.join(ROOT, f), { force: true });
+// Remove page-folder extras from the previous build (tracked in .page-files).
+const LIST = path.join(ROOT, 'tools', '.page-files');
+if (fs.existsSync(LIST)) for (const f of fs.readFileSync(LIST, 'utf8').split('\n').filter(Boolean)) fs.rmSync(path.join(ROOT, f), { force: true });
+for (const f of pageRefs) fs.copyFileSync(path.join(PAGE_DIR, f), path.join(ROOT, f));
+fs.writeFileSync(LIST, [...pageRefs].sort().join('\n') + '\n');
 fs.rmSync(path.join(ROOT, 'assets'), { recursive: true, force: true });
 
 // 4. Write rewritten page files.
@@ -115,7 +128,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'orbit.css'), 'utf8');
 const loadRes = [
   /<(?:script|img|source|video|audio|iframe|embed|track|input)\b[^>]*\s(?:src|data-src|poster|srcset)\s*=\s*"\s*(?:https?:)?\/\//gi,
-  /<link\b[^>]*href\s*=\s*"\s*(?:https?:)?\/\//gi,
+  /<link\b(?![^>]*\brel\s*=\s*"(?:canonical|alternate|me|author)")[^>]*href\s*=\s*"\s*(?:https?:)?\/\//gi,
   /<object\b[^>]*data\s*=\s*"\s*(?:https?:)?\/\//gi,
   /\bfetch\(\s*["'`](?:https?:)?\/\//gi,
   /import\s*\(\s*["'`](?:https?:)?\/\//gi,
@@ -125,7 +138,7 @@ for (const m of css.matchAll(/url\(\s*["']?(?:https?:)?\/\/[^)]*\)|@import\s+[^;
 die();
 
 // 8. Report.
-const published = all.filter((p) => !/[\\/]tools[\\/]/.test(path.relative(ROOT, p)) && !/README\.md$/.test(p));
+const published = all.filter((p) => !/^tools[\\/]/.test(path.relative(ROOT, p)) && !/README\.md$/.test(p));
 const total = published.reduce((s, p) => s + fs.statSync(p).size, 0);
 console.log(`page source:   ${PAGE_DIR}`);
 console.log(`assets source: ${ASSETS_DIR}`);
