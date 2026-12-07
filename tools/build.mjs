@@ -66,6 +66,18 @@ for (const f of PAGE_FILES) {
     fail(`${f}: unexpected relative reference "${v}" (add handling to build.mjs)`);
   }
 }
+// Page scripts load files next to the page by bare name (e.g. orbit-hero.js -> 'orbit-sky.png').
+// Scan every copied .js for quoted bare image/data names; each must exist in the page folder.
+const LOADED_RE = /["'`]([A-Za-z0-9][A-Za-z0-9_.-]*\.(?:png|jpe?g|webp|gif|avif|svg|ico|json|txt|bin|wasm|glb|gltf|ktx2|mp3|ogg|wav|mp4|webm))["'`]/gi;
+for (const js of [...pageRefs].filter((f) => /\.js$/i.test(f))) {
+  const t = fs.readFileSync(path.join(PAGE_DIR, js), 'utf8');
+  for (const m of t.matchAll(LOADED_RE)) {
+    const v = m[1];
+    const p = path.join(PAGE_DIR, v);
+    if (fs.existsSync(p) && fs.statSync(p).isFile()) pageRefs.add(v);
+    else fail(`${js}: missing page file "${v}" (${p})`);
+  }
+}
 // Every referenced asset must exist before we touch the old output.
 for (const rel of refs) {
   if (rel.includes('..')) { fail(`suspicious asset path: ${rel}`); continue; }
