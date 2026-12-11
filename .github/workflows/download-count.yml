@@ -1,0 +1,41 @@
+# Refreshes downloads.json (the "Downloaded N times" line on the page) from the game's
+# GitHub releases. The counting rule is documented in tools/count-downloads.mjs.
+# Commits only when the count changes; GitHub Pages then redeploys main.
+name: Download count
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: download-count
+  cancel-in-progress: false
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Count downloads
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/count-downloads.mjs
+
+      - name: Commit if the count changed
+        run: |
+          if [ -z "$(git status --porcelain -- downloads.json)" ]; then
+            echo "count unchanged: nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads.json
+          git commit -m "downloads.json: $(node -p 'require("./downloads.json").downloads') downloads"
+          git pull --rebase origin main
+          git push origin HEAD:main
